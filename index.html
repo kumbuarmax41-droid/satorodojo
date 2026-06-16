@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Satoro Dojo Firebase</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+:root{
+--bg1:#0a0015;
+--bg2:#1a0033;
+--card:rgba(255,255,255,0.06);
+--accent:#b56cff;
+--accent2:#ff4fd8;
+}
+
+body{
+margin:0;
+font-family:system-ui;
+background:linear-gradient(135deg,var(--bg1),var(--bg2));
+color:white;
+}
+
+header{
+text-align:center;
+padding:20px;
+font-size:2rem;
+font-weight:900;
+color:var(--accent);
+}
+
+.sub{
+text-align:center;
+opacity:0.6;
+margin-top:-10px;
+}
+
+.container{
+max-width:750px;
+margin:auto;
+padding:10px;
+}
+
+.box{
+background:var(--card);
+padding:15px;
+border-radius:16px;
+margin-bottom:12px;
+}
+
+textarea{
+width:100%;
+padding:10px;
+border:none;
+border-radius:10px;
+background:#111;
+color:white;
+resize:none;
+}
+
+button{
+padding:10px 12px;
+border:none;
+border-radius:10px;
+cursor:pointer;
+background:var(--accent);
+color:white;
+font-weight:600;
+margin-top:8px;
+transition:0.2s;
+}
+
+button:hover{
+transform:scale(1.03);
+}
+
+.post{
+background:var(--card);
+padding:14px;
+border-radius:16px;
+margin-top:12px;
+}
+
+.top{
+display:flex;
+justify-content:space-between;
+opacity:0.7;
+font-size:0.85rem;
+}
+
+.content{
+margin:10px 0;
+}
+
+.like{
+color:var(--accent2);
+cursor:pointer;
+font-weight:bold;
+}
+
+.comment{
+background:rgba(255,255,255,0.05);
+padding:6px;
+border-radius:10px;
+margin:4px 0;
+font-size:0.85rem;
+}
+
+input{
+width:100%;
+padding:10px;
+border:none;
+border-radius:10px;
+margin-top:6px;
+background:#111;
+color:white;
+}
+</style>
+</head>
+
+<body>
+
+<header>🐉 SATORO DOJO FIREBASE</header>
+<div class="sub">Réseau social temps réel ☁️</div>
+
+<div class="container">
+
+<div class="box">
+<textarea id="text" placeholder="Exprime ton esprit du dojo..."></textarea>
+<button onclick="addPost()">Publier</button>
+</div>
+
+<div id="feed"></div>
+
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+getFirestore,
+collection,
+addDoc,
+onSnapshot,
+query,
+orderBy,
+serverTimestamp,
+doc,
+updateDoc,
+arrayUnion,
+getDocs
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+/* 🔥 CONFIG FIREBASE */
+const firebaseConfig = {
+apiKey: "AIzaSyAaOZ8CaUL2MNH4HQv39v8a88vevpUermw",
+authDomain: "dojo-35b9b.firebaseapp.com",
+projectId: "dojo-35b9b",
+storageBucket: "dojo-35b9b.firebasestorage.app",
+messagingSenderId: "245727735670",
+appId: "1:245727735670:web:b1aeef468c5d22a0e4d457"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const postsRef = collection(db, "dojo_posts");
+
+/* 👤 PROFIL SIMULÉ */
+const profile = {
+name: "Genin",
+avatar: "🐉"
+};
+
+let posts = [];
+
+/* 🧠 AUTO-SEED COLLECTION */
+async function ensureCollection(){
+const snap = await getDocs(postsRef);
+
+if (snap.empty) {
+await addDoc(postsRef, {
+user: "Sensei System",
+avatar: "🧘",
+text: "🔥 Le Dojo Firebase s’est éveillé...",
+likes: 0,
+comments: [],
+createdAt: serverTimestamp()
+});
+}
+}
+ensureCollection();
+
+/* ⚡ REALTIME */
+onSnapshot(query(postsRef, orderBy("createdAt")), (snapshot) => {
+posts = snapshot.docs.map(doc => ({
+id: doc.id,
+...doc.data()
+}));
+render();
+});
+
+/* ➕ ADD POST */
+window.addPost = async function(){
+let text = document.getElementById("text").value;
+if(!text.trim()) return;
+
+await addDoc(postsRef, {
+user: profile.name,
+avatar: profile.avatar,
+text,
+likes: 0,
+comments: [],
+createdAt: serverTimestamp()
+});
+
+document.getElementById("text").value = "";
+};
+
+/* ❤️ LIKE */
+window.like = async function(id){
+const post = posts.find(p => p.id === id);
+
+await updateDoc(doc(db, "dojo_posts", id), {
+likes: (post.likes || 0) + 1
+});
+};
+
+/* 💬 COMMENT */
+window.addComment = async function(id){
+let input = document.getElementById("c"+id);
+if(!input.value.trim()) return;
+
+await updateDoc(doc(db, "dojo_posts", id), {
+comments: arrayUnion({
+user: profile.name,
+avatar: profile.avatar,
+text: input.value
+})
+});
+
+input.value = "";
+};
+
+/* 🎨 RENDER */
+function render(){
+let feed = document.getElementById("feed");
+feed.innerHTML = "";
+
+posts.forEach(p => {
+feed.innerHTML += `
+<div class="post">
+
+<div class="top">
+<span>${p.avatar} <b>${p.user}</b></span>
+</div>
+
+<div class="content">${p.text}</div>
+
+<div>
+<span class="like" onclick="like('${p.id}')">❤️ ${p.likes || 0}</span>
+</div>
+
+<div>
+${(p.comments || []).map(c => `
+<div class="comment">
+${c.avatar} <b>${c.user}:</b> ${c.text}
+</div>
+`).join("")}
+</div>
+
+<input id="c${p.id}" placeholder="Commenter...">
+<button onclick="addComment('${p.id}')">Envoyer</button>
+
+</div>
+`;
+});
+}
+</script>
+
+</body>
+</html>
